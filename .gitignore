@@ -10,3 +10,6 @@ __pycache__
 .cdk.staging
 cdk.out
 cdk.contest.json
+
+# macOS
+.DS_Store
