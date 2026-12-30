@@ -1,4 +1,6 @@
 import json
+import shutil
+import subprocess
 import typing
 import urllib.parse
 
@@ -7,12 +9,14 @@ import aws_cdk.aws_iam
 import aws_cdk.aws_route53
 import aws_cdk.aws_secretsmanager
 import aws_cdk.aws_lambda
+import aws_cdk.aws_logs
 from constructs import Construct
-import cloudsnorkel.cdk_turbo_layers
 
 
 class Dynr53Stack(aws_cdk.Stack):
     default_user = 'admin'
+    # Keep in step with requires-python in pyproject.toml
+    python_runtime = aws_cdk.aws_lambda.Runtime.PYTHON_3_15
 
     def __init__(self, scope: Construct, construct_id: str, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
@@ -21,35 +25,49 @@ class Dynr53Stack(aws_cdk.Stack):
         self.zone_permissions(python_function=python_function)
         self.secrets(python_function=python_function)
 
-    def lambda_function(self) -> aws_cdk.aws_lambda.Function:
-        # Uses the awesome Turbo Layers Construct to package + compile dependancies in a Lambda
-        # No more waiting for Docker!
-        deps_packager = cloudsnorkel.cdk_turbo_layers.PythonDependencyPackager(
+    def build_dependencies(self) -> str:
+        """Install the locked runtime dependencies for Lambda (ARM Linux), without Docker."""
+        shutil.rmtree('.build', ignore_errors=True)
+
+        for command in (
+            'uv export -q --locked --no-dev -o .build/requirements.txt',
+            'uv pip install -q -r .build/requirements.txt --target .build/layer/python '
+            '--python-platform aarch64-manylinux2014 --only-binary :all:',
+        ):
+            subprocess.run(command.split(), check=True)
+
+        return '.build/layer'
+
+    def dependencies_layer(self) -> aws_cdk.aws_lambda.LayerVersion:
+        return aws_cdk.aws_lambda.LayerVersion(
             scope=self,
-            id='deps_layer',
-            architecture=aws_cdk.aws_lambda.Architecture.ARM_64,
-            runtime=aws_cdk.aws_lambda.Runtime.PYTHON_3_13,
-            type=cloudsnorkel.cdk_turbo_layers.DependencyPackagerType.LAMBDA
+            id='dependencies-layer',
+            code=aws_cdk.aws_lambda.Code.from_asset(
+                path=self.build_dependencies(),
+                # Unused by Lambda, and these vary with the path of the local Python, which would force a new layer
+                exclude=['python/bin', 'python/.lock', 'python/*.dist-info/RECORD'],
+            ),
+            compatible_architectures=[aws_cdk.aws_lambda.Architecture.ARM_64],
+            compatible_runtimes=[self.python_runtime],
         )
 
+    def lambda_function(self) -> aws_cdk.aws_lambda.Function:
         python_function = aws_cdk.aws_lambda.Function(
             scope=self,
             id='dynr53-lambda',
             function_name='dynr53',
             code=aws_cdk.aws_lambda.AssetCode.from_asset(
                 path='lambda',
+                exclude=['__pycache__'],
             ),
             handler='index.handler',
-            runtime=aws_cdk.aws_lambda.Runtime.PYTHON_3_13,
+            runtime=self.python_runtime,
             timeout=aws_cdk.Duration.minutes(1),
             memory_size=256,
             log_retention=aws_cdk.aws_logs.RetentionDays.THREE_MONTHS,
             architecture=aws_cdk.aws_lambda.Architecture.ARM_64,
             layers=[
-                deps_packager.layer_from_pipenv(
-                    id='pipenv_layer',
-                    path='.'
-                )
+                self.dependencies_layer()
             ],
             environment={
                 'POWERTOOLS_SERVICE_NAME': 'dynr53',
