@@ -1,0 +1,31 @@
+[project]
+name = "dynr53"
+version = "0.2.0"
+description = "Dyndns2 for Route53"
+readme = "README.md"
+requires-python = "==3.15.*"
+# Runtime dependencies: these are packaged into the Lambda layer
+dependencies = [
+    "aws-lambda-powertools",
+    "aws-xray-sdk",
+    "boto3",
+    "fastapi",
+    "jmespath",
+    "mangum",
+    "pydantic-settings",
+    # TODO: Implement salted password hashes
+    # "argon2-cffi",
+]
+
+[dependency-groups]
+# CDK and test dependencies: never packaged into the Lambda layer
+dev = [
+    "aws-cdk-lib",
+    "constructs",
+    "httpx",
+    "moto[all]",
+    "uvicorn[standard]",
+]
+
+[tool.uv]
+package = false

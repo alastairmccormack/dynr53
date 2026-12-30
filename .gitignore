@@ -11,5 +11,8 @@ __pycache__
 cdk.out
 cdk.context.json
 
+# Lambda layer build directory
+.build
+
 # macOS
 .DS_Store

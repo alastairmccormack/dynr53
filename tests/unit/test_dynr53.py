@@ -36,7 +36,7 @@ class TestDynR53(unittest.TestCase):
 
         create_hosted_zone_response = self.r53_client.create_hosted_zone(
             Name=self.domain_name,
-            CallerReference=str(datetime.datetime.utcnow().timestamp())
+            CallerReference=str(datetime.datetime.now(datetime.timezone.utc).timestamp())
         )
         self.hosted_zone_id = create_hosted_zone_response['HostedZone']['Id']
 

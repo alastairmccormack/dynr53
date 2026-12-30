@@ -5,7 +5,10 @@ Packaged in a simple to use CDK stack, Dynr53 is a lightweight AWS Lambda script
 
 ## Dependencies
 
-Pipenv: https://pipenv.pypa.io/en/latest/
+* uv: https://docs.astral.sh/uv/getting-started/installation/
+* Node.js, to run the AWS CDK CLI
+
+uv installs the right version of Python and builds the Lambda's dependencies locally. Docker isn't needed.
 
 ## Configuration
 
@@ -13,7 +16,8 @@ Pipenv: https://pipenv.pypa.io/en/latest/
 For simplicity and security, the zones that Dynr53 is permitted to modify is configured at deploy time through the use
 of IAM permissions. 
 
-This configuration is controlled via the `dynr53/allowed_zones` context in `cdk.context.json`:
+This configuration is controlled via the `dynr53/allowed_zones` context in `cdk.context.json`. This file isn't
+included in the repository, so create it in the root of the project:
 
 ```json
 {
@@ -34,12 +38,17 @@ Dynr53 to modify.
 ## Installation
 
 ```commandline
-pipenv install -d
-pipenv run cdk deploy
+npx aws-cdk deploy
 ```
 
 The Lambda URL is printed along with a link to help you find the auto generated password in AWS Secrets Manager.
 <br>The username is always `admin`.
+
+## Running the tests
+
+```commandline
+AWS_DEFAULT_REGION=eu-west-1 PYTHONPATH=lambda uv run python -m unittest discover -s tests/unit -t .
+```
 
 ## OpenAPI / Swagger Docs
 
